@@ -1,0 +1,16 @@
+<clickhouse>
+  <!-- Copy to /etc/clickhouse-keeper/keeper_config.d/20-node.xml on ch-keeper-b only. -->
+  <keeper_server>
+    <!-- Match this member's stable Raft ID in the shared config. -->
+    <server_id>2</server_id>
+  </keeper_server>
+  <storage_configuration>
+    <disks>
+      <!-- Keep this member's archived logs and snapshots separate from its peers'. -->
+      <log_s3_plain><endpoint>https://storage.googleapis.com/foyer-clickhouse/ch-keeper-b/logs/</endpoint></log_s3_plain>
+      <snapshot_s3_plain><endpoint>https://storage.googleapis.com/foyer-clickhouse/ch-keeper-b/snapshots/</endpoint></snapshot_s3_plain>
+      <!-- Reserve a separate state prefix; the shared Keeper config does not select this disk. -->
+      <state_s3_plain><endpoint>https://storage.googleapis.com/foyer-clickhouse/ch-keeper-b/state/</endpoint></state_s3_plain>
+    </disks>
+  </storage_configuration>
+</clickhouse>

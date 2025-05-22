@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "tabWidth": 2,
+  "semi": true,
+  "singleQuote": false,
+  "ignorePatterns": [".alchemy/**", "pnpm-lock.yaml"],
+  "sortImports": {
+    "groups": [
+      ["type-builtin", "value-builtin"],
+      ["type-external", "value-external"],
+      ["project", "type-internal", "value-internal", "type-subpath", "value-subpath"],
+      ["type-parent", "value-parent", "type-sibling", "value-sibling", "type-index", "value-index"],
+      "unknown"
+    ],
+    "customGroups": [
+      {
+        "groupName": "project",
+        "elementNamePattern": ["**/alchemy.run", "**/alchemy.run.ts", "./src/**", "../src/**"]
+      }
+    ],
+    "internalPattern": ["~/", "@/", "#", "src/"],
+    "newlinesBetween": true,
+    "sortSideEffects": false
+  },
+  "sortPackageJson": { "sortScripts": true }
+}

@@ -1,0 +1,6 @@
+allowBuilds:
+  workerd@1.20261117.1: true
+
+overrides:
+  # The pinned Distilled SDK declares an older Effect peer than Alchemy beta.88.
+  effect: 4.2.0

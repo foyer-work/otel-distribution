@@ -1,0 +1,16 @@
+# Fail startup instead of running with an incomplete credential set.
+if_missing = "error"
+
+[providers.production]
+# Decrypt through Cloud KMS using Application Default Credentials.
+type = "gcp-kms"
+project = "foyer-work"
+location = "global"
+keyring = "Merlin"
+key = "production"
+
+# No ciphertext is committed until rotated credentials are provisioned.
+[secrets]
+# Use a separate HMAC pair scoped to the Keeper prefixes.
+CLICKHOUSE_KEEPER_GCS_ACCESS_KEY_ID = { value = "CiQA2HYxFhcA8Q7Lk88eBAQkCs8qz5nCR+9G8ZZy6S51s2J8TIwSZgBqEH5ktQobsOosBR9PybKCXDgOBYPbcNOT6awIZoi4GHei6c/ZT7dxJeRV8Al9FdHDTKzv5VGE2d1WFHs3Yl5kwliwM01rzlapW/BOukJcmdx316LUCi0QDUkAptd9z/2BS6NhyA==", provider = "production" }
+CLICKHOUSE_KEEPER_GCS_SECRET_ACCESS_KEY = { value = "CiQA2HYxFqpMHLhHdQMA0dL4G95HuSKt7Kv1OowzGDT2OZHwjMgSUQBqEH5kNoZaNxYry8mM86berVpbC/wpsW7aBREXO97DuCYng/VAfgruAYXHqHiQGgDahU5kmjwSjpA46XEzngtHXMwWy0DnhHEI2XYPjXAgCw==", provider = "production" }

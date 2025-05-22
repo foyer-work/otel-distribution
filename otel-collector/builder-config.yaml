@@ -1,0 +1,30 @@
+dist:
+  # Use the repository's Go module identity for generated sources.
+  module: github.com/foyer-work/otel-distribution
+  # Name the executable consistently with mise tasks and the container entrypoint.
+  name: foyer-otel
+  # Label this purpose-built distribution in the generated binary metadata.
+  description: Minimal OTel Collector distribution for Foyer
+  # Write generated code and binary to the build directory used by mise and Docker.
+  output_path: ./_build
+
+# Authenticate incoming OTLP requests with a bearer token.
+extensions:
+  - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/extension/bearertokenauthextension v0.166.0
+
+# Include only the ClickHouse destination; pin it to this Collector release.
+exporters:
+  - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/exporter/clickhouseexporter v0.166.0
+
+# Include only memory limiting; the exporter batches in its queue.
+processors:
+  - gomod: go.opentelemetry.io/collector/processor/memorylimiterprocessor v0.166.0
+
+# Include only OTLP ingestion for traces, metrics, and logs.
+receivers:
+  - gomod: go.opentelemetry.io/collector/receiver/otlpreceiver v0.166.0
+
+# Load runtime YAML from file and resolve fnox-injected environment variables.
+providers:
+  - gomod: go.opentelemetry.io/collector/confmap/provider/fileprovider v1.72.0
+  - gomod: go.opentelemetry.io/collector/confmap/provider/envprovider v1.72.0

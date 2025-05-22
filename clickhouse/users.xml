@@ -1,0 +1,70 @@
+<clickhouse>
+  <profiles>
+    <grafana_readonly>
+      <readonly>1</readonly>
+      <max_execution_time>30</max_execution_time>
+      <max_memory_usage>1073741824</max_memory_usage>
+      <max_threads>2</max_threads>
+      <max_bytes_to_read>2147483648</max_bytes_to_read>
+      <max_result_rows>50000</max_result_rows>
+      <result_overflow_mode>break</result_overflow_mode>
+      <constraints>
+        <!-- Let the Grafana driver set its query timeout without lifting read-only mode. -->
+        <max_execution_time>
+          <min>1</min>
+          <max>30</max>
+          <changeable_in_readonly/>
+        </max_execution_time>
+      </constraints>
+    </grafana_readonly>
+  </profiles>
+
+  <users>
+    <!-- Keep the packaged default account local-only; the Collector uses otel. -->
+    <default>
+      <!-- Replace vendor network rules with IPv4 and IPv6 loopback only. -->
+      <networks replace="1">
+        <ip>127.0.0.1</ip>
+        <ip>::1</ip>
+      </networks>
+      <!-- Keep the default account from managing users and grants. -->
+      <access_management>0</access_management>
+      <!-- Block named collection changes, listing, and secret disclosure for the default account. -->
+      <named_collection_control>0</named_collection_control>
+      <show_named_collections>0</show_named_collections>
+      <show_named_collections_secrets>0</show_named_collections_secrets>
+    </default>
+
+    <!-- Pre-provision the otel database/tables as an administrator. No DDL grants. -->
+    <otel>
+      <!-- Match the SHA-256 digest of the Collector's fnox password without storing it in XML. -->
+      <password_sha256_hex from_env="CLICKHOUSE_OTEL_PASSWORD_SHA256_HEX"/>
+      <grants>
+        <!-- Allow schema checks and ingestion only within the telemetry database. -->
+        <query>GRANT SELECT, INSERT ON otel.*</query>
+      </grants>
+    </otel>
+
+    <grafana_reader>
+      <password_sha256_hex from_env="CLICKHOUSE_GRAFANA_PASSWORD_SHA256_HEX"/>
+      <networks>
+        <!-- Restrict the Grafana login to the otel-vms subnet. -->
+        <ip>10.70.0.0/26</ip>
+      </networks>
+      <profile>grafana_readonly</profile>
+      <default_database>otel</default_database>
+      <grants>
+        <query>GRANT SELECT ON otel.*</query>
+      </grants>
+    </grafana_reader>
+
+    <boarush>
+      <!-- Inject a separate administrator password digest through fnox. -->
+      <password_sha256_hex from_env="CLICKHOUSE_ADMIN_PASSWORD_SHA256_HEX"/>
+      <grants>
+        <!-- Reserve broad DDL and maintenance privileges for the administrator. -->
+        <query>GRANT ALL ON *.*</query>
+      </grants>
+    </boarush>
+  </users>
+</clickhouse>

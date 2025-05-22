@@ -1,0 +1,30 @@
+[tools]
+# Keep pnpm aligned with package.json's packageManager.
+node = "26.14.0"
+pnpm = "12.26.0"
+# Match the toolchain used by the Collector build stage.
+go = "1.27.4"
+# Match the secret loader bundled in the runtime image.
+fnox = "1.52.0"
+
+[tasks.build]
+description = "Build the collector with the pinned OpenTelemetry Collector Builder"
+# Pin Builder to the component release in the manifest and run beside it.
+dir = "{{ config_root }}/otel-collector"
+run = "go run go.opentelemetry.io/collector/cmd/builder@v0.166.0 --config builder-config.yaml"
+
+# Build first so validation checks the current manifest's binary.
+[tasks.validate]
+description = "Validate the collector config with the fnox-managed ClickHouse password"
+depends = ["build"]
+# Resolve secrets first so validation uses the same configuration as runtime.
+dir = "{{ config_root }}/otel-collector"
+run = "fnox exec --if-missing error -- ./_build/foyer-otel validate --config collector-config.yaml"
+
+# Rebuild before running so the binary matches the manifest.
+[tasks.collector]
+description = "Run the collector with the fnox-managed ClickHouse password"
+depends = ["build"]
+# Run beside the directory-scoped fnox config and fail if a secret is missing.
+dir = "{{ config_root }}/otel-collector"
+run = "fnox exec --if-missing error -- ./_build/foyer-otel --config collector-config.yaml"

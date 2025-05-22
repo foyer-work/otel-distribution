@@ -1,0 +1,17 @@
+<clickhouse>
+  <!-- Copy to /etc/clickhouse-server/config.d/20-node.xml on ch-node-a only. -->
+  <!-- Label this replica in dashboards and diagnostics. -->
+  <display_name>Nexus A</display_name>
+  <macros>
+    <!-- Use a unique replica name under the shared Keeper table paths. -->
+    <replica>01</replica>
+  </macros>
+  <storage_configuration>
+    <disks>
+      <s3_disk>
+        <!-- Write this replica's cold parts to its own GCS prefix. -->
+        <endpoint>https://storage.googleapis.com/foyer-clickhouse/ch-node-a/</endpoint>
+      </s3_disk>
+    </disks>
+  </storage_configuration>
+</clickhouse>

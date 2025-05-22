@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "effecttsgo"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": [".alchemy/**"],
+  "extends": ["./node_modules/@effect/tsgo/oxlint-presets/recommended.json"],
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/await-thenable": "error",
+    "typescript/consistent-type-imports": ["error", { "disallowTypeAnnotations": false }],
+    "import/no-duplicates": "error",
+    "import/no-self-import": "error",
+    "import/no-cycle": "error",
+    "promise/no-return-wrap": "error",
+    "promise/param-names": "error"
+  },
+  "options": { "typeAware": true }
+}

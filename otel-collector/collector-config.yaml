@@ -1,0 +1,79 @@
+extensions:
+  bearertokenauth:
+    # Read the ingest token fnox injects; no plaintext secret in this file.
+    token: ${env:OTEL_INGEST_TOKEN}
+
+receivers:
+  # Accept OTLP from instrumented applications; this distribution exposes HTTP only.
+  otlp:
+    protocols:
+      http:
+        # Listen on the standard OTLP/HTTP port on all interfaces.
+        endpoint: 0.0.0.0:4318
+        # Require a bearer token on every OTLP/HTTP request.
+        auth:
+          authenticator: bearertokenauth
+
+processors:
+  memory_limiter:
+    # Check memory every second to apply backpressure promptly.
+    check_interval: 1s
+    # Set a 1500 MiB hard limit; reserve 500 MiB for spikes, so backpressure starts at 1000 MiB.
+    limit_mib: 1500
+    spike_limit_mib: 500
+
+exporters:
+  clickhouse:
+    # Use native TCP with one scheme and two private hosts for driver failover.
+    endpoint: tcp://ch-node-a.us-west1-a.c.foyer-work.internal:9000,ch-node-b.us-west1-b.c.foyer-work.internal:9000
+    # Use the pre-provisioned telemetry database on both replicas.
+    database: otel
+    # Use JSON attributes for logs and traces to match the managed schema.
+    json: true
+    connection_params:
+      # Enable ClickHouse JSON support for this exporter session.
+      enable_json_type: "1"
+    # Leave exporter-generated TTL off; schema.sql owns tiering and retention.
+    ttl: 0
+    # Bound each send attempt so a stalled server does not block the queue indefinitely.
+    timeout: 10s
+    # Buffer transient backpressure in RAM only; pending data is lost on restart.
+    sending_queue:
+      # Cap the backlog at 1000 queued requests to bound memory use.
+      queue_size: 1000
+      batch:
+        # Batch at least 5000 telemetry items when available to reduce small parts.
+        min_size: 5000
+        # Flush a partial batch after 3 seconds so sparse streams are not held indefinitely.
+        flush_timeout: 3s
+    retry_on_failure:
+      # Retry transient insert failures rather than dropping data immediately.
+      enabled: true
+      # Start retries at 5 seconds and cap backoff at 30 seconds to avoid hammering a replica.
+      initial_interval: 5s
+      max_interval: 30s
+      # Stop retrying after 5 minutes rather than holding queue capacity indefinitely.
+      max_elapsed_time: 300s
+    # Use the account limited to SELECT and INSERT in the otel database.
+    username: otel
+    # Read the password fnox injects; no plaintext secret in this file.
+    password: ${env:CLICKHOUSE_PASSWORD}
+    # Apply replicated DDL separately; the exporter must not create local tables.
+    create_schema: false
+
+service:
+  extensions: [bearertokenauth]
+  # Ingest all three signals over OTLP, applying memory backpressure before export.
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [clickhouse]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [clickhouse]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter]
+      exporters: [clickhouse]

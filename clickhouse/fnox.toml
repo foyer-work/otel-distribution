@@ -1,0 +1,29 @@
+# Fail startup instead of running with an incomplete credential set.
+if_missing = "error"
+
+[providers.production]
+# Decrypt through Cloud KMS using Application Default Credentials.
+type = "gcp-kms"
+# Use the foyer-work project for Cloud KMS.
+project = "foyer-work"
+# Match the global location of the existing key ring.
+location = "global"
+# Select the ring that holds the workload's decryption key.
+keyring = "Merlin"
+# Encrypt deployed credentials with the production key.
+key = "production"
+
+# No ciphertext is committed until rotated credentials are provisioned.
+[secrets]
+# Declare the server HMAC access ID; provision encrypted for the replica prefixes.
+CLICKHOUSE_SERVER_GCS_ACCESS_KEY_ID = { value = "CiQA2HYxFgPN1MUuXZHKPm/UwHuYbuw8SnVYPLz+tIBBdFnYgzUSZgBqEH5kToXzlzUODaiMazbavwKoteDnZKJg75/BPMZ3sOhUTkS8ifDlOYUUgzwZuef4I0a+Osgg1ElvaqyZMQe7oOccSDs/sJ+hovPLTPLRP3yAgtbIwiAH1kTqdUDlentmvQt7kA==", provider = "production" }
+# Declare the matching server HMAC signing key.
+CLICKHOUSE_SERVER_GCS_SECRET_ACCESS_KEY = { value = "CiQA2HYxFlJ+46XUUkM3xfSrMBFIL8QEnA7jKd6LlHHAHoM22UYSUQBqEH5kb+wZlyHNCk5rD7mix4YtrIMDjYYMRQiDzl3AC9nEuhYo5NE8YJJ3JOfKtaQyP7z840UXTdYivDSKB2ArUKRtE2TFYbnPR2KjRJktwA==", provider = "production" }
+# Share one encrypted secret between both replicas for distributed queries.
+CLICKHOUSE_CLUSTER_SECRET = { provider = "production", value = "CiQA2HYxFsVEwJb0vy09yRp7DxNpilgH1+mOpt+ptDmjoVV3BE0SaQBqEH5k7nPTgQPSaKPfgNvMYfDDy3Diynz8sCkwxfC0WoGkmLQsxqSw9536IcyrKf/JknSlxwE1I3+98xwKjhlrIl6n0CiMIBwtdXV4PDPKhk/mk6O5DKXs/6A/M1DLHRsKxuMFbYZRjA==" }
+# Use the digest of the exact Collector password for the ingest login.
+CLICKHOUSE_OTEL_PASSWORD_SHA256_HEX = { provider = "production", value = "CiQA2HYxFk5M1WGD3nRI6UnTzn5FpDHNElR01CKenR2eSkT5HnsSaQBqEH5kZMyktyC3ZalipEIe+MNha6BBBjhnln6ONwzFM4hKL5W0tv7ywy6OGRfA2YyMuM8cE1t7g+ch/SqqQt9k/ErQU12kFr3gnwOrKeB4JVuMWou5MLnqeug6TSyHiz2iZixrJ+Vedg==" }
+# Use a separate password digest for the read-only Grafana login.
+CLICKHOUSE_GRAFANA_PASSWORD_SHA256_HEX = { provider = "production", value = "CiQA2HYxFrQERVUwJIuV475UHuxSBBvJG0F8nSfYUJ3Uuo/KEYUSaQBqEH5kxiaZxqE56gAuzEyt5k7Ha77jrMcFr5Q3eDfF4I5/615XNrVKE809vJHwvdSYDN9BLW4UbGngIhenykgEWRK6jQylsvMZn1AEsmfec2RKxst1f3rGEWsiSapxM4Au9Lmjxz2vvg==" }
+# Keep a separate password digest for the administrator.
+CLICKHOUSE_ADMIN_PASSWORD_SHA256_HEX = { provider = "production", value = "CiQA2HYxFvqGO58hRZvBpiZz/D9Zp7TTpTAjBbJJg46ScwvKPPUSaQBqEH5kQkK+WB0gvVWh/geac6Sfks+46s0EGsRGNmlFk8Iip+/zhc+E6HIuYcnCkIV4Zk6CmIjkTipak8lt8y+fr+SUYQFX47uau8hx8kjeyVgd0g48GG2bkADbb5Xld1jIiaUxvVElDg==" }

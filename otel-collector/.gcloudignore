@@ -1,0 +1,6 @@
+*
+!.dockerignore
+!Dockerfile
+!builder-config.yaml
+!collector-config.yaml
+!fnox.toml

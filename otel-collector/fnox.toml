@@ -1,0 +1,22 @@
+# Use the configured KMS key for Collector secrets.
+default_provider = "production"
+# Fail startup instead of running with an incomplete credential set.
+if_missing = "error"
+
+[providers.production]
+# Decrypt through Cloud KMS using Application Default Credentials.
+type = "gcp-kms"
+# Use the foyer-work project for Cloud KMS.
+project = "foyer-work"
+# Match the global location of the existing key ring.
+location = "global"
+# Select the ring that holds the workload's decryption key.
+keyring = "Merlin"
+# Encrypt deployed credentials with the production key.
+key = "production"
+
+[secrets]
+# Re-enter the password with fnox set before deployment. The old ciphertext used a different key.
+CLICKHOUSE_PASSWORD = { provider = "production", value = "CiQA2HYxFn1abHd3Cqlk8kKHl8zozJKcOyg5Cy3pDYA5xK/sToUSOwBqEH5kxSsROmrlkcpJyguooJfnyRo3D0LvfEQC7yEgnOHflTkihrCPrOKHouAAWb8+rbfAwVd+DnqN" }
+# Set the ingest bearer token with fnox before building the Collector.
+OTEL_INGEST_TOKEN = { provider = "production", value = "CiQA2HYxFm9GxUZcnS3q7qmKgE+9dRNZannrsf6+QJN9scdJdIISaQBqEH5k/jTaI5MeM90N/xIgMOnCOSgGZadtFcYvilyEG7F2q8P0DqPuSRhqd1s3G0lb/z+clLeou7+evQjLm4jBqHJgvIouxASIyFsfx6NIfg/lA67YAWy+X53rACKxsiwAq+uPYwGswQ==" }

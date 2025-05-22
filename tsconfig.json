@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/@effect/tsgo/schema.json",
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"],
+    "plugins": [{ "name": "@effect/language-service", "diagnostics": false }],
+    "verbatimModuleSyntax": true
+  },
+  "include": ["*.run.ts", "src/**/*.ts"]
+}

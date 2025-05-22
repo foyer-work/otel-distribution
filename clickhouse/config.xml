@@ -1,0 +1,328 @@
+<clickhouse>
+
+  <!-- Per-node display_name, replica macro, and GCS endpoint are in server-nodes/*.xml. -->
+
+  <!-- Bind to all IPv4 interfaces for private clients; restrict ingress at the VPC. -->
+  <listen_host>0.0.0.0</listen_host>
+  <!-- HTTP for trusted tools; native TCP for Collector, admin and cluster queries. -->
+  <http_port>8123</http_port>
+  <tcp_port>9000</tcp_port>
+
+  <!-- List all three Keeper clients' endpoints so sessions can reconnect after a member fails. -->
+  <zookeeper>
+    <node>
+      <host>ch-keeper-a.us-west1-a.c.foyer-work.internal</host>
+      <port>9181</port>
+    </node>
+    <node>
+      <host>ch-keeper-b.us-west1-b.c.foyer-work.internal</host>
+      <port>9181</port>
+    </node>
+    <node>
+      <host>ch-keeper-c.us-west1-c.c.foyer-work.internal</host>
+      <port>9181</port>
+    </node>
+  </zookeeper>
+
+  <macros>
+    <!-- Both replicas share shard 01; name the cluster consistently for DDL and macros. -->
+    <shard>01</shard>
+    <cluster>nexus</cluster>
+  </macros>
+
+  <!-- Replace the packaged cluster list; deploy DDL to both members of nexus. -->
+  <remote_servers replace="true">
+    <nexus>
+      <!-- Authenticate distributed queries with the same fnox-injected secret on both servers. -->
+      <secret from_env="CLICKHOUSE_CLUSTER_SECRET"/>
+      <shard>
+        <!-- Write to one replica and let its table replicate, rather than inserting twice. -->
+        <internal_replication>true</internal_replication>
+        <!-- Each replica is reached on its private DNS name and native TCP port. -->
+        <replica>
+          <host>ch-node-a.us-west1-a.c.foyer-work.internal</host>
+          <port>9000</port>
+        </replica>
+        <replica>
+          <host>ch-node-b.us-west1-b.c.foyer-work.internal</host>
+          <port>9000</port>
+        </replica>
+      </shard>
+    </nexus>
+  </remote_servers>
+
+  <!-- Share a Keeper path per shard/table; the node overlay supplies the distinct replica name. -->
+  <default_replica_path>/clickhouse/tables/{shard}/{database}/{table}</default_replica_path>
+  <default_replica_name>{replica}</default_replica_name>
+
+  <!-- Storage -->
+  <storage_configuration>
+    <disks>
+      <s3_disk>
+        <!-- Use GCS via its S3-compatible API; the node overlay selects the prefix. -->
+        <type>s3</type>
+        <!-- Read the server's GCS HMAC ID and key from fnox instead of storing them in XML. -->
+        <access_key_id from_env="CLICKHOUSE_SERVER_GCS_ACCESS_KEY_ID"/>
+        <secret_access_key from_env="CLICKHOUSE_SERVER_GCS_SECRET_ACCESS_KEY"/>
+      </s3_disk>
+    </disks>
+
+    <!-- The default policy applies without a per-table override; volume order puts local disk first. -->
+    <policies>
+      <default>
+        <volumes>
+          <default>
+            <!-- Hot parts use local disk; no size cap that could send large young parts to GCS. -->
+            <disk>default</disk>
+          </default>
+          <s3_disk_infinite>
+            <!-- The named TTL destination writes directly to GCS. -->
+            <disk>s3_disk</disk>
+            <!-- Let late inserts land locally first; move eligible parts in the background. -->
+            <perform_ttl_move_on_insert>false</perform_ttl_move_on_insert>
+          </s3_disk_infinite>
+        </volumes>
+        <!-- Move parts to GCS early when the hot volume has less than 10% free space. -->
+        <move_factor>0.1</move_factor>
+      </default>
+    </policies>
+  </storage_configuration>
+
+  <merge_tree>
+    <!-- Wait until a whole part expires before deleting; avoid rewriting live rows. -->
+    <ttl_only_drop_parts>1</ttl_only_drop_parts>
+  </merge_tree>
+
+
+  <!-- Replace packaged log definitions but keep standard system table names for admin tools. -->
+  <!-- Query history for workload and failure analysis. -->
+  <query_log replace="1">
+    <database>system</database>
+    <table>query_log</table>
+    <!-- Daily parts expire whole after 14 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 14 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </query_log>
+
+  <!-- Per-thread query work to diagnose uneven CPU or I/O. -->
+  <query_thread_log replace="1">
+    <database>system</database>
+    <table>query_thread_log</table>
+    <!-- Daily parts expire whole after 14 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 14 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </query_thread_log>
+
+  <!-- Background resource samples for capacity and fault diagnosis. -->
+  <asynchronous_metric_log replace="1">
+    <database>system</database>
+    <table>asynchronous_metric_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </asynchronous_metric_log>
+
+  <!-- Server messages for recent operational troubleshooting. -->
+  <text_log replace="1">
+    <database>system</database>
+    <table>text_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </text_log>
+
+
+  <!-- Backup and restore events for diagnosing failed jobs. -->
+  <backup_log replace="1">
+    <database>system</database>
+    <table>backup_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </backup_log>
+
+  <!-- Error counts and details for finding recurring faults. -->
+  <error_log replace="1">
+    <database>system</database>
+    <table>error_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </error_log>
+
+  <!-- Periodic counters and gauges for tracking server health. -->
+  <metric_log replace="1">
+    <database>system</database>
+    <table>metric_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </metric_log>
+
+  <!-- Per-query resource samples for diagnosing long-running queries. -->
+  <query_metric_log replace="1">
+    <database>system</database>
+    <table>query_metric_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </query_metric_log>
+
+  <!-- View execution details for diagnosing insert and materialized view work. -->
+  <query_views_log replace="1">
+    <database>system</database>
+    <table>query_views_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </query_views_log>
+
+  <!-- Part creation, merges and moves for diagnosing storage and TTL behavior. -->
+  <part_log replace="1">
+    <database>system</database>
+    <table>part_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </part_log>
+
+  <!-- Login and logout events for connection troubleshooting. -->
+  <session_log replace="1">
+    <database>system</database>
+    <table>session_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </session_log>
+
+  <!-- Stack samples for short-term profiling. -->
+  <trace_log replace="1">
+    <database>system</database>
+    <table>trace_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </trace_log>
+
+  <!-- Crash details for incident diagnosis. -->
+  <crash_log replace="1">
+    <database>system</database>
+    <table>crash_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </crash_log>
+
+  <!-- Server-side spans for tracing query work. -->
+  <opentelemetry_span_log replace="1">
+    <database>system</database>
+    <table>opentelemetry_span_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </opentelemetry_span_log>
+
+  <!-- Keeper request history for diagnosing coordination failures. -->
+  <zookeeper_log replace="1">
+    <database>system</database>
+    <table>zookeeper_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </zookeeper_log>
+
+  <!-- Pipeline processor timings for diagnosing query bottlenecks. -->
+  <processors_profile_log replace="1">
+    <database>system</database>
+    <table>processors_profile_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </processors_profile_log>
+
+  <!-- Latency samples for spotting slow internal operations. -->
+  <latency_log replace="1">
+    <database>system</database>
+    <table>latency_log</table>
+    <!-- Daily parts expire whole after 7 days; time order supports incident lookups. -->
+    <engine>ENGINE = MergeTree PARTITION BY (event_date)
+      ORDER BY (event_time)
+      TTL event_date + INTERVAL 7 DAY DELETE
+    </engine>
+    <!-- Buffer for 7.5 seconds to avoid a write for every event. -->
+    <flush_interval_milliseconds>7500</flush_interval_milliseconds>
+  </latency_log>
+
+  <logger>
+    <!-- Keep operational notices and more severe events without routine query chatter. -->
+    <level>notice</level>
+    <!-- Rotate at 500 MB and keep three archives to bound text log disk usage. -->
+    <size>500M</size>
+    <count>3</count>
+  </logger>
+
+</clickhouse>

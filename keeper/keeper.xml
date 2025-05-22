@@ -1,0 +1,89 @@
+<clickhouse>
+  <!-- Bind beyond loopback for the servers. VPC firewall: 9181 only from ch-node-a/b, 9234 only between Keepers. -->
+  <listen_host>0.0.0.0</listen_host>
+
+  <logger>
+      <!-- Keep quorum and storage events visible without debug noise. -->
+      <level>information</level>
+  </logger>
+
+  <storage_configuration>
+    <disks>
+      <!-- Keep active coordination files on local PD for low-latency reads and writes. -->
+      <log_local>
+        <type>local</type>
+        <path>/var/lib/clickhouse/coordination/logs/</path>
+      </log_local>
+      <!-- Keep the latest snapshot on the VM for quick recovery. -->
+      <snapshot_local>
+        <type>local</type>
+        <path>/var/lib/clickhouse/coordination/snapshots/</path>
+      </snapshot_local>
+
+      <!-- Plain S3 stores Keeper files under per-node GCS prefixes without a separate object metadata map. -->
+      <!-- Each endpoint comes from the node overlay; fnox injects the shared Keeper HMAC pair. -->
+      <log_s3_plain>
+        <type>s3_plain</type>
+        <access_key_id from_env="CLICKHOUSE_KEEPER_GCS_ACCESS_KEY_ID"/>
+        <secret_access_key from_env="CLICKHOUSE_KEEPER_GCS_SECRET_ACCESS_KEY"/>
+      </log_s3_plain>
+      <snapshot_s3_plain>
+        <type>s3_plain</type>
+        <access_key_id from_env="CLICKHOUSE_KEEPER_GCS_ACCESS_KEY_ID"/>
+        <secret_access_key from_env="CLICKHOUSE_KEEPER_GCS_SECRET_ACCESS_KEY"/>
+      </snapshot_s3_plain>
+      <state_s3_plain>
+        <type>s3_plain</type>
+        <access_key_id from_env="CLICKHOUSE_KEEPER_GCS_ACCESS_KEY_ID"/>
+        <secret_access_key from_env="CLICKHOUSE_KEEPER_GCS_SECRET_ACCESS_KEY"/>
+      </state_s3_plain>
+    </disks>
+  </storage_configuration>
+
+  <keeper_server>
+    <!-- Use the same client port configured in the servers' Keeper endpoint list. -->
+    <tcp_port>9181</tcp_port>
+    <!-- server_id is set by the matching keeper-nodes/*.xml overlay. -->
+    <!-- Allow deliberate membership changes without restarting the whole ensemble. -->
+    <enable_reconfiguration>true</enable_reconfiguration>
+
+    <!-- Declare the existing coordination directory; packaged paths override disk settings unless removed. -->
+    <storage_path>/var/lib/clickhouse/coordination</storage_path>
+    <log_storage_path remove="1"/>
+    <snapshot_storage_path remove="1"/>
+    <!-- Store older log segments in GCS; keep the active segment on local PD. -->
+    <log_storage_disk>log_s3_plain</log_storage_disk>
+    <latest_log_storage_disk>log_local</latest_log_storage_disk>
+    <!-- Store older snapshots in GCS; use local PD for the latest snapshot. -->
+    <snapshot_storage_disk>snapshot_s3_plain</snapshot_storage_disk>
+    <latest_snapshot_storage_disk>snapshot_local</latest_snapshot_storage_disk>
+
+    <coordination_settings>
+      <!-- Bound stalled coordination operations to 10 seconds. -->
+      <operation_timeout_ms>10000</operation_timeout_ms>
+      <!-- Allow brief interruptions without immediately expiring client sessions. -->
+      <session_timeout_ms>30000</session_timeout_ms>
+      <!-- Overlap replication work for throughput while retaining Raft quorum. -->
+      <async_replication>true</async_replication>
+    </coordination_settings>
+
+    <!-- IDs match the node overlays; private DNS and TCP 9234 carry Raft across the three zones. -->
+    <raft_configuration>
+      <server>
+        <id>1</id>
+        <hostname>ch-keeper-a.us-west1-a.c.foyer-work.internal</hostname>
+        <port>9234</port>
+      </server>
+      <server>
+        <id>2</id>
+        <hostname>ch-keeper-b.us-west1-b.c.foyer-work.internal</hostname>
+        <port>9234</port>
+      </server>
+      <server>
+        <id>3</id>
+        <hostname>ch-keeper-c.us-west1-c.c.foyer-work.internal</hostname>
+        <port>9234</port>
+      </server>
+    </raft_configuration>
+  </keeper_server>
+</clickhouse>

@@ -1,0 +1,8 @@
+serviceAccount: projects/foyer-work/serviceAccounts/otel-collector-build@foyer-work.iam.gserviceaccount.com
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, -t, "us-west1-docker.pkg.dev/$PROJECT_ID/foyer-otel/foyer-otel:$BUILD_ID", .]
+images:
+  - "us-west1-docker.pkg.dev/$PROJECT_ID/foyer-otel/foyer-otel:$BUILD_ID"
+options:
+  logging: CLOUD_LOGGING_ONLY
