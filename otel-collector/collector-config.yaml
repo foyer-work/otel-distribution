@@ -21,6 +21,17 @@ processors:
     # Set a 1500 MiB hard limit; reserve 500 MiB for spikes, so backpressure starts at 1000 MiB.
     limit_mib: 1500
     spike_limit_mib: 500
+  # Fill in missing timestamps so ClickHouse retention does not treat them as 1970.
+  transform:
+    error_mode: ignore
+    trace_statements:
+      - set(span.start_time, Now()) where span.start_time_unix_nano == 0
+      - set(span.end_time, span.start_time) where span.end_time_unix_nano == 0
+    metric_statements:
+      - set(datapoint.time, Now()) where datapoint.time_unix_nano == 0
+    log_statements:
+      - set(log.observed_time, Now()) where log.observed_time_unix_nano == 0
+      - set(log.time, log.observed_time) where log.time_unix_nano == 0
 
 exporters:
   clickhouse:
@@ -67,13 +78,13 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter]
+      processors: [memory_limiter, transform]
       exporters: [clickhouse]
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter]
+      processors: [memory_limiter, transform]
       exporters: [clickhouse]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter]
+      processors: [memory_limiter, transform]
       exporters: [clickhouse]

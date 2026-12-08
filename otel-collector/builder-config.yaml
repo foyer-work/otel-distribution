@@ -16,9 +16,10 @@ extensions:
 exporters:
   - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/exporter/clickhouseexporter v0.166.0
 
-# Include only memory limiting; the exporter batches in its queue.
+# Limit memory and fill in missing timestamps; the exporter batches in its queue.
 processors:
   - gomod: go.opentelemetry.io/collector/processor/memorylimiterprocessor v0.166.0
+  - gomod: github.com/open-telemetry/opentelemetry-collector-contrib/processor/transformprocessor v0.166.0
 
 # Include only OTLP ingestion for traces, metrics, and logs.
 receivers:
